@@ -159,6 +159,57 @@ namespace SzallasfoglalasAPI.Services
             }
         }
 
+        public async Task<BookingResult> UpdateStatusAsync(int id, UpdateBookingStatusDto dto)
+        {
+            if (id <= 0)
+            {
+                return new(null, BookingError.InvalidInput, "A foglalás azonosítója legyen pozitív.");
+            }
+
+            if (dto.Status == null || !Enum.IsDefined(dto.Status.Value))
+            {
+                return new(null, BookingError.InvalidInput, "Érvényes foglalási állapot megadása kötelező.");
+            }
+
+            var newStatus = dto.Status.Value;
+            try
+            {
+                await using var transaction = await _context.Database.BeginTransactionAsync();
+                var booking = await _context.Bookings.AsTracking().FirstOrDefaultAsync(b => b.Id == id);
+                if (booking == null)
+                {
+                    return new(null, BookingError.NotFound, "A megadott azonosítóval nem található foglalás.");
+                }
+
+                if (booking.Status != newStatus)
+                {
+                    if (!IsValidStatusTransition(booking.Status, newStatus))
+                    {
+                        return new(null, BookingError.Conflict,
+                            $"A foglalás {booking.Status} állapotból nem állítható {newStatus} állapotba.");
+                    }
+
+                    booking.Status = newStatus;
+                    await _context.SaveChangesAsync();
+                }
+
+                var savedBooking = await GetBookingDtos().SingleAsync(b => b.Id == id);
+                await transaction.CommitAsync();
+                return new(savedBooking, null, null);
+            }
+            catch (Exception ex) when (ex.GetBaseException() is SqliteException { SqliteErrorCode: 5 or 6 })
+            {
+                return new(null, BookingError.DatabaseBusy, "Az adatbázis foglalt. Próbáld újra később.");
+            }
+        }
+
+        private static bool IsValidStatusTransition(BookingStatus current, BookingStatus next)
+        {
+            return (current == BookingStatus.Pending && next == BookingStatus.Confirmed)
+                || (current == BookingStatus.Confirmed && next == BookingStatus.CheckedIn)
+                || (current == BookingStatus.CheckedIn && next == BookingStatus.CheckedOut);
+        }
+
         private async Task<(Room? Room, BookingResult? Error)> CheckAvailabilityAsync(
             int roomId, int numberOfGuests, DateOnly checkIn, DateOnly checkOut, int? excludedBookingId = null)
         {

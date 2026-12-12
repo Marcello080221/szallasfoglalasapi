@@ -43,6 +43,18 @@ namespace SzallasfoglalasAPI.Controllers
             return BookingErrorResponse(result);
         }
 
+        [HttpPatch("{id:int}/status")]
+        public async Task<ActionResult<BookingDto>> UpdateStatus(int id, UpdateBookingStatusDto dto)
+        {
+            var result = await _bookingService.UpdateStatusAsync(id, dto);
+            if (result.Booking is BookingDto booking)
+            {
+                return Ok(booking);
+            }
+
+            return BookingErrorResponse(result);
+        }
+
         private ActionResult<BookingDto> BookingErrorResponse(BookingResult result)
         {
             return result.Error switch
