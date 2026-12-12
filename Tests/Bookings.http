@@ -1,0 +1,424 @@
+# Kézi ellenőrzés Visual Studióban, az API https profiljával.
+# Író kéréseket kizárólag elkülönített tesztadatbázison futtass!
+# Szükséges a kész séma, a szobatípusok, szobák, vendégek és a BookingDataSeeder adatai.
+# Futtasd egyesével, felülről lefelé, majd folytasd a Reviews.http fájllal.
+# A 0 helykitöltő. Az első lista items tömbjéből válassz egy Confirmed sort.
+# Másold az id, guestId, checkIn és checkOut értékét a confirmedId, guestId, from és to helyére.
+# A checkedInId és checkedOutId egy-egy megfelelő állapotú foglalás id értéke.
+# Állapotok: 0 Pending, 1 Confirmed, 2 CheckedIn, 3 CheckedOut, 4 Cancelled.
+# A missingId legyen biztosan nem létező pozitív azonosító minden érintett táblában.
+# A roomId egy aktív, pozitív árú, legalább egyférőhelyes szoba legyen.
+# A tooMany értéke a szobatípus kapacitása + 1. Jegyezd fel az éjszakánkénti árat is.
+# Az inactiveRoomId külön, már létező IsActive=false szobát igényel a tesztadatokban.
+# Minden futás előtt frissítsd a mintadátumokat (ÉÉÉÉ-HH-NN) a szerver helyi napja szerint.
+# A today és tomorrow a mai és a holnapi nap. A szoba legyen szabad erre az éjre is.
+# d0 legyen egy szabad jövőbeli öt éjszaka kezdete, d1, d2, d3, d5 az ennyivel későbbi nap.
+# Ismétléshez válassz új szabad időszakokat és a mai próbához másik szabad szobát,
+# vagy indulj friss tesztpéldányról. Az új id-ket minden futáskor írd át.
+
+@host = https://localhost:7150
+@confirmedId = 0
+@guestId = 0
+@checkedInId = 0
+@checkedOutId = 0
+@missingId = 2147483647
+@roomId = 0
+@inactiveRoomId = 0
+@tooMany = 11
+@from = 2027-01-05
+@to = 2027-01-08
+@today = 2027-01-01
+@tomorrow = 2027-01-02
+@d0 = 2027-02-01
+@d1 = 2027-02-02
+@d2 = 2027-02-03
+@d3 = 2027-02-04
+@d5 = 2027-02-06
+@firstId = 0
+@nextId = 0
+@arrivalId = 0
+@rebookedId = 0
+
+# ---- 1. Olvasás és lekérdezési hibák ----
+
+###
+# Összes foglalás, tiszta seed esetén totalCount = 10 — HTTP 200
+GET {{host}}/api/Bookings?pageSize=100
+
+###
+# Létező foglalás, id egyezik — HTTP 200
+GET {{host}}/api/Bookings/{{confirmedId}}
+
+###
+# Nem létező foglalás — HTTP 404
+GET {{host}}/api/Bookings/{{missingId}}
+
+###
+# Csak a kiválasztott vendég — HTTP 200
+GET {{host}}/api/Bookings?guestId={{guestId}}
+
+###
+# Csak Confirmed, status = 1 — HTTP 200
+GET {{host}}/api/Bookings?status=1
+
+###
+# Időszakot metsző sorok, checkOut > from és checkIn < to — HTTP 200
+GET {{host}}/api/Bookings?from={{from}}&to={{to}}
+
+###
+# Kombinált szűrés, a kiválasztott Confirmed sor szerepel — HTTP 200
+GET {{host}}/api/Bookings?guestId={{guestId}}&status=1&from={{from}}&to={{to}}
+
+###
+# Érkezés növekvően — HTTP 200
+GET {{host}}/api/Bookings?sortBy=checkIn&sortDescending=false
+
+###
+# Érkezés csökkenően — HTTP 200
+GET {{host}}/api/Bookings?sortBy=checkIn&sortDescending=true
+
+###
+# Teljes ár növekvően — HTTP 200
+GET {{host}}/api/Bookings?sortBy=totalPrice&sortDescending=false
+
+###
+# Második oldal, id szerint a 4–6. sor — HTTP 200
+GET {{host}}/api/Bookings?page=2&pageSize=3&sortBy=id
+
+###
+# Ismeretlen vendég, items üres és totalCount = 0 — HTTP 200
+GET {{host}}/api/Bookings?guestId={{missingId}}
+
+###
+# Hibás oldalszám — HTTP 400
+GET {{host}}/api/Bookings?page=0
+
+###
+# Túl nagy oldal — HTTP 400
+GET {{host}}/api/Bookings?pageSize=101
+
+###
+# Ismeretlen rendezési mező — HTTP 400
+GET {{host}}/api/Bookings?sortBy=roomId
+
+###
+# Fordított időszak — HTTP 400
+GET {{host}}/api/Bookings?from={{to}}&to={{from}}
+
+###
+# Ismeretlen állapot — HTTP 400
+GET {{host}}/api/Bookings?status=99
+
+# ---- 2. Írás csak tesztadatbázison, létrehozás ----
+
+###
+# Hiányzó vendég — HTTP 404
+POST {{host}}/api/Bookings
+Content-Type: application/json
+
+{
+  "guestId": {{missingId}},
+  "roomId": {{roomId}},
+  "checkIn": "{{d0}}",
+  "checkOut": "{{d2}}",
+  "numberOfGuests": 1
+}
+
+###
+# Hiányzó szoba — HTTP 404
+POST {{host}}/api/Bookings
+Content-Type: application/json
+
+{
+  "guestId": {{guestId}},
+  "roomId": {{missingId}},
+  "checkIn": "{{d0}}",
+  "checkOut": "{{d2}}",
+  "numberOfGuests": 1
+}
+
+###
+# Inaktív szoba — HTTP 409
+POST {{host}}/api/Bookings
+Content-Type: application/json
+
+{
+  "guestId": {{guestId}},
+  "roomId": {{inactiveRoomId}},
+  "checkIn": "{{d0}}",
+  "checkOut": "{{d2}}",
+  "numberOfGuests": 1
+}
+
+###
+# Kapacitástúllépés — HTTP 400
+POST {{host}}/api/Bookings
+Content-Type: application/json
+
+{
+  "guestId": {{guestId}},
+  "roomId": {{roomId}},
+  "checkIn": "{{d0}}",
+  "checkOut": "{{d2}}",
+  "numberOfGuests": {{tooMany}}
+}
+
+###
+# Azonos érkezés és távozás — HTTP 400
+POST {{host}}/api/Bookings
+Content-Type: application/json
+
+{
+  "guestId": {{guestId}},
+  "roomId": {{roomId}},
+  "checkIn": "{{d0}}",
+  "checkOut": "{{d0}}",
+  "numberOfGuests": 1
+}
+
+###
+# Hiányzó távozás — HTTP 400
+POST {{host}}/api/Bookings
+Content-Type: application/json
+
+{
+  "guestId": {{guestId}},
+  "roomId": {{roomId}},
+  "checkIn": "{{d0}}",
+  "numberOfGuests": 1
+}
+
+###
+# Nulla vendég — HTTP 400
+POST {{host}}/api/Bookings
+Content-Type: application/json
+
+{
+  "guestId": {{guestId}},
+  "roomId": {{roomId}},
+  "checkIn": "{{d0}}",
+  "checkOut": "{{d2}}",
+  "numberOfGuests": 0
+}
+
+###
+# Pending, totalPrice = 2 × éjszakai ár. A válasz id mezője → firstId — HTTP 201
+POST {{host}}/api/Bookings
+Content-Type: application/json
+
+{
+  "guestId": {{guestId}},
+  "roomId": {{roomId}},
+  "checkIn": "{{d0}}",
+  "checkOut": "{{d2}}",
+  "numberOfGuests": 1
+}
+
+###
+# Ugyanaz a szoba részben átfedő időszakban — HTTP 409
+POST {{host}}/api/Bookings
+Content-Type: application/json
+
+{
+  "guestId": {{guestId}},
+  "roomId": {{roomId}},
+  "checkIn": "{{d1}}",
+  "checkOut": "{{d3}}",
+  "numberOfGuests": 1
+}
+
+###
+# Érkezés az előző távozásakor. A válasz id mezője → nextId — HTTP 201
+POST {{host}}/api/Bookings
+Content-Type: application/json
+
+{
+  "guestId": {{guestId}},
+  "roomId": {{roomId}},
+  "checkIn": "{{d2}}",
+  "checkOut": "{{d5}}",
+  "numberOfGuests": 1
+}
+
+# ---- 3. Módosítás ----
+
+###
+# Saját időszak rövidítése, az id marad, totalPrice = 1 × éjszakai ár — HTTP 200
+PUT {{host}}/api/Bookings/{{firstId}}
+Content-Type: application/json
+
+{
+  "roomId": {{roomId}},
+  "checkIn": "{{d0}}",
+  "checkOut": "{{d1}}",
+  "numberOfGuests": 1
+}
+
+###
+# Hosszabbítás a következő foglalásba — HTTP 409
+PUT {{host}}/api/Bookings/{{firstId}}
+Content-Type: application/json
+
+{
+  "roomId": {{roomId}},
+  "checkIn": "{{d0}}",
+  "checkOut": "{{d3}}",
+  "numberOfGuests": 1
+}
+
+###
+# Nem létező foglalás — HTTP 404
+PUT {{host}}/api/Bookings/{{missingId}}
+Content-Type: application/json
+
+{
+  "roomId": {{roomId}},
+  "checkIn": "{{d0}}",
+  "checkOut": "{{d1}}",
+  "numberOfGuests": 1
+}
+
+###
+# Lezárt foglalás nem módosítható — HTTP 409
+PUT {{host}}/api/Bookings/{{checkedOutId}}
+Content-Type: application/json
+
+{
+  "roomId": {{roomId}},
+  "checkIn": "{{d0}}",
+  "checkOut": "{{d1}}",
+  "numberOfGuests": 1
+}
+
+# ---- 4. Állapotok sorrendben, a service nem vizsgál érkezési dátumot a status útvonalon ----
+
+###
+# Pending → CheckedIn tiltott — HTTP 409
+PATCH {{host}}/api/Bookings/{{firstId}}/status
+Content-Type: application/json
+
+{
+  "status": 2
+}
+
+###
+# Ismeretlen állapot — HTTP 400
+PATCH {{host}}/api/Bookings/{{firstId}}/status
+Content-Type: application/json
+
+{
+  "status": 99
+}
+
+###
+# A lemondás nem kerülhető meg a status útvonalon — HTTP 409
+PATCH {{host}}/api/Bookings/{{firstId}}/status
+Content-Type: application/json
+
+{
+  "status": 4
+}
+
+###
+# Pending → Confirmed — HTTP 200
+PATCH {{host}}/api/Bookings/{{firstId}}/status
+Content-Type: application/json
+
+{
+  "status": 1
+}
+
+###
+# Confirmed ismét, változatlan állapot — HTTP 200
+PATCH {{host}}/api/Bookings/{{firstId}}/status
+Content-Type: application/json
+
+{
+  "status": 1
+}
+
+###
+# Confirmed → CheckedIn — HTTP 200
+PATCH {{host}}/api/Bookings/{{firstId}}/status
+Content-Type: application/json
+
+{
+  "status": 2
+}
+
+###
+# CheckedIn → CheckedOut, firstId kell a Reviews.http fájlhoz — HTTP 200
+PATCH {{host}}/api/Bookings/{{firstId}}/status
+Content-Type: application/json
+
+{
+  "status": 3
+}
+
+# ---- 5. Lemondás és újrafoglalás ----
+
+###
+# Jövőbeli Pending lemondása, status = 4 — HTTP 200
+PATCH {{host}}/api/Bookings/{{nextId}}/cancel
+
+###
+# Ismételt lemondás, status marad 4 — HTTP 200
+PATCH {{host}}/api/Bookings/{{nextId}}/cancel
+
+###
+# Lemondott foglalás nem módosítható — HTTP 409
+PUT {{host}}/api/Bookings/{{nextId}}
+Content-Type: application/json
+
+{
+  "roomId": {{roomId}},
+  "checkIn": "{{d2}}",
+  "checkOut": "{{d5}}",
+  "numberOfGuests": 1
+}
+
+###
+# Lemondott időszak újrafoglalása. A válasz id mezője → rebookedId — HTTP 201
+POST {{host}}/api/Bookings
+Content-Type: application/json
+
+{
+  "guestId": {{guestId}},
+  "roomId": {{roomId}},
+  "checkIn": "{{d2}}",
+  "checkOut": "{{d5}}",
+  "numberOfGuests": 1
+}
+
+###
+# Újrafoglalás visszaolvasása, status = 0 — HTTP 200
+GET {{host}}/api/Bookings/{{rebookedId}}
+
+###
+# Mai érkezésű Pending előkészítése. A válasz id mezője → arrivalId — HTTP 201
+POST {{host}}/api/Bookings
+Content-Type: application/json
+
+{
+  "guestId": {{guestId}},
+  "roomId": {{roomId}},
+  "checkIn": "{{today}}",
+  "checkOut": "{{tomorrow}}",
+  "numberOfGuests": 1
+}
+
+###
+# Érkezés napján a Pending sem mondható le — HTTP 409
+PATCH {{host}}/api/Bookings/{{arrivalId}}/cancel
+
+###
+# CheckedIn nem mondható le — HTTP 409
+PATCH {{host}}/api/Bookings/{{checkedInId}}/cancel
+
+###
+# CheckedOut nem mondható le — HTTP 409
+PATCH {{host}}/api/Bookings/{{checkedOutId}}/cancel
+
+###
+# Nem létező foglalás lemondása — HTTP 404
+PATCH {{host}}/api/Bookings/{{missingId}}/cancel

@@ -1,0 +1,205 @@
+# Kézi ellenőrzés Visual Studióban az API https profiljával, kész sémával és seed adatokkal.
+# A POST kéréseket kizárólag elkülönített tesztadatbázison futtasd, a megadott sorrendben.
+# A 0 helykitöltő. Az első lista egy sorának id és bookingId mezője → reviewId és reviewedId.
+# A missingId egyik táblában se létezzen. Az itteni kérésekhez nem kell dátumot megadni.
+# A foglaláslistából másold ki az alábbi állapotokhoz tartozó id-ket:
+# pendingId = 0 állapotú, confirmedId = 1, checkedInId = 2, cancelledId = 4.
+# Két külön, még nem értékelt CheckedOut (3) foglalás kell a két sikeres POST-hoz.
+# seedId: a négy lezárt mintafoglalás közül az, amelyhez nincs értékelés.
+# extraId: a Bookings.http 2–4. részében létrehozott és lezárt firstId.
+# Ha újabb lezárt foglalás kell, frissítsd a Bookings.http dátumait szabad időszakra,
+# futtasd a firstId-t adó POST-ot, majd az új firstId-val a 4. rész három sikeres
+# állapotváltását (1, 2, 3). Ismétléskor mindkét felhasznált foglalást pótold így.
+# A két előzetes 404-et ellenőrizd a POST-ok előtt, az állapotot a foglaláslistán nézd meg.
+# Minden 201-nél ellenőrizd, hogy a Location útvonala /api/Reviews/{id},
+# ahol az id a válasz id mezője. A visszaolvasáskor hasonlítsd össze az összes mezőt.
+
+@host = https://localhost:7150
+@reviewId = 0
+@reviewedId = 0
+@missingId = 2147483647
+@pendingId = 0
+@confirmedId = 0
+@checkedInId = 0
+@cancelledId = 0
+@seedId = 0
+@extraId = 0
+@lowId = 0
+@highId = 0
+
+# ---- 1. Olvasás és lekérdezési hibák ----
+
+###
+# Összes értékelés, tiszta seed esetén totalCount = 3 — HTTP 200
+GET {{host}}/api/Reviews?pageSize=100
+
+###
+# Második oldal, id szerint a harmadik sor — HTTP 200
+GET {{host}}/api/Reviews?page=2&pageSize=2
+
+###
+# Pontszám növekvően — HTTP 200
+GET {{host}}/api/Reviews?sortBy=rating&sortDescending=false
+
+###
+# Legújabb értékelés elöl — HTTP 200
+GET {{host}}/api/Reviews?sortBy=createdAt&sortDescending=true
+
+###
+# Létező értékelés — HTTP 200
+GET {{host}}/api/Reviews/{{reviewId}}
+
+###
+# Nem létező értékelés — HTTP 404
+GET {{host}}/api/Reviews/{{missingId}}
+
+###
+# Foglalás szerint ugyanaz az értékelés — HTTP 200
+GET {{host}}/api/Reviews/booking/{{reviewedId}}
+
+###
+# Érvénytelen értékelésazonosító — HTTP 400
+GET {{host}}/api/Reviews/0
+
+###
+# Érvénytelen foglalásazonosító — HTTP 400
+GET {{host}}/api/Reviews/booking/0
+
+###
+# Hibás oldal — HTTP 400
+GET {{host}}/api/Reviews?page=0
+
+###
+# Hibás oldalméret — HTTP 400
+GET {{host}}/api/Reviews?pageSize=101
+
+###
+# Hibás rendezési mező — HTTP 400
+GET {{host}}/api/Reviews?sortBy=bookingId
+
+###
+# Hibás rendezési irány — HTTP 400
+GET {{host}}/api/Reviews?sortDescending=abc
+
+###
+# A lezárt mintafoglalás még értékeletlen — HTTP 404
+GET {{host}}/api/Reviews/booking/{{seedId}}
+
+###
+# A második lezárt foglalás is értékeletlen — HTTP 404
+GET {{host}}/api/Reviews/booking/{{extraId}}
+
+# ---- 2. Írás csak tesztadatbázison, először az elutasított kérések ----
+
+###
+# Tartományon kívüli pontszám (0) — HTTP 400
+POST {{host}}/api/Reviews
+Content-Type: application/json
+
+{
+  "bookingId": {{seedId}},
+  "rating": 0
+}
+
+###
+# Tartományon kívüli pontszám (6) — HTTP 400
+POST {{host}}/api/Reviews
+Content-Type: application/json
+
+{
+  "bookingId": {{seedId}},
+  "rating": 6
+}
+
+###
+# Nem létező foglalás — HTTP 404
+POST {{host}}/api/Reviews
+Content-Type: application/json
+
+{
+  "bookingId": {{missingId}},
+  "rating": 4
+}
+
+###
+# Pending nem értékelhető — HTTP 409
+POST {{host}}/api/Reviews
+Content-Type: application/json
+
+{
+  "bookingId": {{pendingId}},
+  "rating": 4
+}
+
+###
+# Confirmed nem értékelhető — HTTP 409
+POST {{host}}/api/Reviews
+Content-Type: application/json
+
+{
+  "bookingId": {{confirmedId}},
+  "rating": 4
+}
+
+###
+# CheckedIn nem értékelhető — HTTP 409
+POST {{host}}/api/Reviews
+Content-Type: application/json
+
+{
+  "bookingId": {{checkedInId}},
+  "rating": 4
+}
+
+###
+# Cancelled nem értékelhető — HTTP 409
+POST {{host}}/api/Reviews
+Content-Type: application/json
+
+{
+  "bookingId": {{cancelledId}},
+  "rating": 4
+}
+
+# ---- 3. Határértékek és egyediség ----
+
+###
+# Alsó határ megjegyzéssel. A válasz id mezője → lowId, ellenőrizd a Location fejlécet — HTTP 201
+POST {{host}}/api/Reviews
+Content-Type: application/json
+
+{
+  "bookingId": {{seedId}},
+  "rating": 1,
+  "comment": "Éjszaka végig zajos volt a folyosó, alig tudtam aludni."
+}
+
+###
+# Második értékelés ugyanahhoz a foglaláshoz — HTTP 409
+POST {{host}}/api/Reviews
+Content-Type: application/json
+
+{
+  "bookingId": {{seedId}},
+  "rating": 4
+}
+
+###
+# Felső határ megjegyzés nélkül, comment = null. A válasz id mezője → highId, ellenőrizd a Location fejlécet — HTTP 201
+POST {{host}}/api/Reviews
+Content-Type: application/json
+
+{
+  "bookingId": {{extraId}},
+  "rating": 5
+}
+
+# ---- 4. Visszaolvasás a létrehozások után ----
+
+###
+# Az első értékelés változatlan, rating = 1 — HTTP 200
+GET {{host}}/api/Reviews/{{lowId}}
+
+###
+# A második értékelés rating = 5, comment = null — HTTP 200
+GET {{host}}/api/Reviews/{{highId}}
