@@ -203,6 +203,49 @@ namespace SzallasfoglalasAPI.Services
             }
         }
 
+        public async Task<BookingResult> CancelAsync(int id)
+        {
+            if (id <= 0)
+            {
+                return new(null, BookingError.InvalidInput, "A foglalás azonosítója legyen pozitív.");
+            }
+
+            try
+            {
+                await using var transaction = await _context.Database.BeginTransactionAsync();
+                var booking = await _context.Bookings.AsTracking().FirstOrDefaultAsync(b => b.Id == id);
+                if (booking == null)
+                {
+                    return new(null, BookingError.NotFound, "A megadott azonosítóval nem található foglalás.");
+                }
+
+                if (booking.Status != BookingStatus.Cancelled)
+                {
+                    if (booking.Status != BookingStatus.Pending && booking.Status != BookingStatus.Confirmed)
+                    {
+                        return new(null, BookingError.Conflict, "Csak függőben lévő vagy megerősített foglalás mondható le.");
+                    }
+
+                    var today = DateOnly.FromDateTime(DateTime.Today);
+                    if (today >= booking.CheckIn)
+                    {
+                        return new(null, BookingError.Conflict, "A foglalás csak az érkezés napja előtt mondható le.");
+                    }
+
+                    booking.Status = BookingStatus.Cancelled;
+                    await _context.SaveChangesAsync();
+                }
+
+                var savedBooking = await GetBookingDtos().SingleAsync(b => b.Id == id);
+                await transaction.CommitAsync();
+                return new(savedBooking, null, null);
+            }
+            catch (Exception ex) when (ex.GetBaseException() is SqliteException { SqliteErrorCode: 5 or 6 })
+            {
+                return new(null, BookingError.DatabaseBusy, "Az adatbázis foglalt. Próbáld újra később.");
+            }
+        }
+
         private static bool IsValidStatusTransition(BookingStatus current, BookingStatus next)
         {
             return (current == BookingStatus.Pending && next == BookingStatus.Confirmed)
