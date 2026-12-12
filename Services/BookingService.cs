@@ -1,7 +1,9 @@
+using System.Linq.Expressions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SzallasfoglalasAPI.Data;
 using SzallasfoglalasAPI.DTOs.Bookings;
+using SzallasfoglalasAPI.DTOs.Common;
 using SzallasfoglalasAPI.Models;
 
 namespace SzallasfoglalasAPI.Services
@@ -25,11 +27,68 @@ namespace SzallasfoglalasAPI.Services
             _context = context;
         }
 
-        public async Task<List<BookingDto>> GetAllAsync()
+        public async Task<PagedResultDto<BookingDto>> GetAllAsync(BookingQueryDto query)
         {
-            return await GetBookingDtos()
-                .OrderBy(booking => booking.Id)
+            var bookings = GetBookingDtos();
+
+            if (query.GuestId.HasValue)
+            {
+                bookings = bookings.Where(b => b.GuestId == query.GuestId.Value);
+            }
+
+            if (query.Status.HasValue)
+            {
+                bookings = bookings.Where(b => b.Status == query.Status.Value);
+            }
+
+            if (query.From.HasValue)
+            {
+                bookings = bookings.Where(b => b.CheckOut > query.From.Value);
+            }
+
+            if (query.To.HasValue)
+            {
+                bookings = bookings.Where(b => b.CheckIn < query.To.Value);
+            }
+
+            var totalCount = await bookings.CountAsync();
+            var skip = checked((query.Page - 1) * query.PageSize);
+            var items = await SortBookings(bookings, query)
+                .Skip(skip)
+                .Take(query.PageSize)
                 .ToListAsync();
+
+            return new PagedResultDto<BookingDto>
+            {
+                Items = items,
+                Page = query.Page,
+                PageSize = query.PageSize,
+                TotalCount = totalCount,
+                TotalPages = (int)Math.Ceiling((double)totalCount / query.PageSize)
+            };
+        }
+
+        private static IOrderedQueryable<BookingDto> SortBookings(IQueryable<BookingDto> bookings, BookingQueryDto query)
+        {
+            IOrderedQueryable<BookingDto> SortBy<TKey>(Expression<Func<BookingDto, TKey>> key)
+            {
+                return query.SortDescending ? bookings.OrderByDescending(key) : bookings.OrderBy(key);
+            }
+
+            var sorted = query.SortBy.ToLowerInvariant() switch
+            {
+                "id" => SortBy(b => b.Id),
+                "checkin" => SortBy(b => b.CheckIn),
+                "checkout" => SortBy(b => b.CheckOut),
+                "createdat" => SortBy(b => b.CreatedAt),
+                "numberofguests" => SortBy(b => b.NumberOfGuests),
+                "status" => SortBy(b => b.Status),
+                // SQLite-ban a double konverzió miatt nagyon közeli decimal árak azonosnak tűnhetnek.
+                "totalprice" => SortBy(b => (double)b.TotalPrice),
+                _ => throw new ArgumentException("Ismeretlen rendezési mező.", nameof(query.SortBy))
+            };
+
+            return sorted.ThenBy(b => b.Id);
         }
 
         public async Task<BookingDto?> GetByIdAsync(int id)

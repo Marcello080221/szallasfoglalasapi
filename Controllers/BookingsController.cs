@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using SzallasfoglalasAPI.DTOs.Bookings;
+using SzallasfoglalasAPI.DTOs.Common;
 using SzallasfoglalasAPI.Services;
 
 namespace SzallasfoglalasAPI.Controllers
@@ -80,9 +81,9 @@ namespace SzallasfoglalasAPI.Controllers
         }
 
         [HttpGet]
-        public async Task<ActionResult<List<BookingDto>>> GetAll()
+        public async Task<ActionResult<PagedResultDto<BookingDto>>> GetAll([FromQuery] BookingQueryDto query)
         {
-            var bookings = await _bookingService.GetAllAsync();
+            var bookings = await _bookingService.GetAllAsync(query);
 
             return Ok(bookings);
         }
