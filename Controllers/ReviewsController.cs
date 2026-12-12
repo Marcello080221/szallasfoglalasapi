@@ -17,6 +17,25 @@ namespace SzallasfoglalasAPI.Controllers
             _reviewService = reviewService;
         }
 
+        [HttpPost]
+        public async Task<ActionResult<ReviewDto>> Create(CreateReviewDto dto)
+        {
+            var result = await _reviewService.CreateAsync(dto);
+            if (result.Review is ReviewDto review)
+            {
+                return CreatedAtAction(nameof(GetById), new { id = review.Id }, review);
+            }
+
+            return result.Error switch
+            {
+                ReviewError.InvalidInput => BadRequest(result.Message),
+                ReviewError.NotFound => NotFound(result.Message),
+                ReviewError.Conflict => Conflict(result.Message),
+                ReviewError.DatabaseBusy => StatusCode(StatusCodes.Status503ServiceUnavailable, result.Message),
+                _ => throw new InvalidOperationException("Ismeretlen értékelési eredmény.")
+            };
+        }
+
         [HttpGet]
         [ValidateReviewQuery(Order = -3000)]
         public async Task<ActionResult<PagedResultDto<ReviewDto>>> GetAll([FromQuery] ReviewQueryDto query)
