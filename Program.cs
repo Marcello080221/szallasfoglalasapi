@@ -12,6 +12,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
         builder.Configuration.GetConnectionString("DefaultConnection")));
 
 builder.Services.AddScoped<BookingService>();
+builder.Services.AddScoped<ReviewService>();
 
 var app = builder.Build();
 
