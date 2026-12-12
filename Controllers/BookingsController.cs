@@ -27,6 +27,24 @@ namespace SzallasfoglalasAPI.Controllers
                 return CreatedAtAction(nameof(GetById), new { id = booking.Id }, booking);
             }
 
+            return BookingErrorResponse(result);
+        }
+
+        [HttpPut("{id:int}")]
+        [ValidateBookingInput(Order = -3000, IsUpdate = true)]
+        public async Task<ActionResult<BookingDto>> Update(int id, UpdateBookingDto dto)
+        {
+            var result = await _bookingService.UpdateAsync(id, dto);
+            if (result.Booking is BookingDto booking)
+            {
+                return Ok(booking);
+            }
+
+            return BookingErrorResponse(result);
+        }
+
+        private ActionResult<BookingDto> BookingErrorResponse(BookingResult result)
+        {
             return result.Error switch
             {
                 BookingError.InvalidInput => BadRequest(result.Message),
@@ -62,12 +80,16 @@ namespace SzallasfoglalasAPI.Controllers
     // A DTO hibáira az ApiController automatikus 400-as válasza előtt magyarul válaszolunk.
     internal sealed class ValidateBookingInputAttribute : ActionFilterAttribute
     {
+        public bool IsUpdate { get; set; }
+
         public override void OnActionExecuting(ActionExecutingContext context)
         {
             if (!context.ModelState.IsValid)
             {
-                context.Result = new BadRequestObjectResult(
-                    "Adj meg pozitív vendégazonosítót, szobaazonosítót és vendégszámot, valamint érvényes érkezési és távozási dátumot (ÉÉÉÉ-HH-NN).");
+                var message = IsUpdate
+                    ? "Adj meg pozitív szobaazonosítót és vendégszámot, valamint érvényes érkezési és távozási dátumot (ÉÉÉÉ-HH-NN)."
+                    : "Adj meg pozitív vendégazonosítót, szobaazonosítót és vendégszámot, valamint érvényes érkezési és távozási dátumot (ÉÉÉÉ-HH-NN).";
+                context.Result = new BadRequestObjectResult(message);
             }
         }
     }

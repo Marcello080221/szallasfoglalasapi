@@ -14,7 +14,7 @@ namespace SzallasfoglalasAPI.Services
         DatabaseBusy
     }
 
-    public record CreateBookingResult(BookingDto? Booking, BookingError? Error, string? Message);
+    public record BookingResult(BookingDto? Booking, BookingError? Error, string? Message);
 
     public class BookingService
     {
@@ -39,7 +39,7 @@ namespace SzallasfoglalasAPI.Services
                 .FirstOrDefaultAsync();
         }
 
-        public async Task<CreateBookingResult> CreateAsync(CreateBookingDto dto)
+        public async Task<BookingResult> CreateAsync(CreateBookingDto dto)
         {
             if (dto.GuestId <= 0 || dto.RoomId <= 0 || dto.NumberOfGuests <= 0)
             {
@@ -65,25 +65,10 @@ namespace SzallasfoglalasAPI.Services
                     return new(null, BookingError.NotFound, "A megadott vendég nem található.");
                 }
 
-                var room = await _context.Rooms
-                    .AsNoTracking()
-                    .Include(room => room.RoomType)
-                    .FirstOrDefaultAsync(room => room.Id == dto.RoomId);
-
-                if (room == null)
+                var (room, error) = await CheckAvailabilityAsync(dto.RoomId, dto.NumberOfGuests, checkIn, checkOut);
+                if (error != null)
                 {
-                    return new(null, BookingError.NotFound, "A megadott szoba nem található.");
-                }
-
-                var roomError = ValidateRoom(room, dto.NumberOfGuests);
-                if (roomError != null)
-                {
-                    return roomError;
-                }
-
-                if (await HasOverlapAsync(dto.RoomId, checkIn, checkOut))
-                {
-                    return new(null, BookingError.Conflict, "A szoba a megadott időszakban már foglalt.");
+                    return error;
                 }
 
                 var booking = new Booking
@@ -93,7 +78,7 @@ namespace SzallasfoglalasAPI.Services
                     CheckIn = checkIn,
                     CheckOut = checkOut,
                     NumberOfGuests = dto.NumberOfGuests,
-                    TotalPrice = CalculateTotalPrice(checkIn, checkOut, room.RoomType.PricePerNight),
+                    TotalPrice = CalculateTotalPrice(checkIn, checkOut, room!.RoomType.PricePerNight),
                     Status = BookingStatus.Pending,
                     CreatedAt = DateTime.Now
                 };
@@ -112,7 +97,96 @@ namespace SzallasfoglalasAPI.Services
             }
         }
 
-        private static CreateBookingResult? ValidateDates(DateOnly? checkIn, DateOnly? checkOut)
+        public async Task<BookingResult> UpdateAsync(int id, UpdateBookingDto dto)
+        {
+            if (id <= 0 || dto.RoomId <= 0 || dto.NumberOfGuests <= 0)
+            {
+                return new(null, BookingError.InvalidInput, "A foglalás és a szoba azonosítója, valamint a vendégszám legyen pozitív.");
+            }
+
+            var dateError = ValidateDates(dto.CheckIn, dto.CheckOut);
+            if (dateError != null)
+            {
+                return dateError;
+            }
+
+            var checkIn = dto.CheckIn!.Value;
+            var checkOut = dto.CheckOut!.Value;
+
+            try
+            {
+                // Az SQLite írási tranzakciója már az ütközésvizsgálat előtt kezdődik.
+                await using var transaction = await _context.Database.BeginTransactionAsync();
+
+                var booking = await _context.Bookings.AsTracking().FirstOrDefaultAsync(b => b.Id == id);
+                if (booking == null)
+                {
+                    return new(null, BookingError.NotFound, "A megadott azonosítóval nem található foglalás.");
+                }
+
+                if (booking.Status != BookingStatus.Pending && booking.Status != BookingStatus.Confirmed)
+                {
+                    return new(null, BookingError.Conflict, "Csak függőben lévő vagy megerősített foglalás módosítható.");
+                }
+
+                var (room, error) = await CheckAvailabilityAsync(
+                    dto.RoomId, dto.NumberOfGuests, checkIn, checkOut, excludedBookingId: id);
+                if (error != null)
+                {
+                    return error;
+                }
+
+                if (booking.RoomId != dto.RoomId || booking.CheckIn != checkIn || booking.CheckOut != checkOut)
+                {
+                    booking.TotalPrice = CalculateTotalPrice(checkIn, checkOut, room!.RoomType.PricePerNight);
+                }
+
+                booking.RoomId = dto.RoomId;
+                booking.CheckIn = checkIn;
+                booking.CheckOut = checkOut;
+                booking.NumberOfGuests = dto.NumberOfGuests;
+
+                await _context.SaveChangesAsync();
+
+                var savedBooking = await GetBookingDtos().SingleAsync(b => b.Id == booking.Id);
+                await transaction.CommitAsync();
+                return new(savedBooking, null, null);
+            }
+            catch (Exception ex) when (ex.GetBaseException() is SqliteException { SqliteErrorCode: 5 or 6 })
+            {
+                // SQLITE_BUSY vagy SQLITE_LOCKED, akár DbUpdateException belsejében is.
+                return new(null, BookingError.DatabaseBusy, "Az adatbázis foglalt. Próbáld újra később.");
+            }
+        }
+
+        private async Task<(Room? Room, BookingResult? Error)> CheckAvailabilityAsync(
+            int roomId, int numberOfGuests, DateOnly checkIn, DateOnly checkOut, int? excludedBookingId = null)
+        {
+            var room = await _context.Rooms
+                .AsNoTracking()
+                .Include(room => room.RoomType)
+                .FirstOrDefaultAsync(room => room.Id == roomId);
+
+            if (room == null)
+            {
+                return (null, new BookingResult(null, BookingError.NotFound, "A megadott szoba nem található."));
+            }
+
+            var roomError = ValidateRoom(room, numberOfGuests);
+            if (roomError != null)
+            {
+                return (null, roomError);
+            }
+
+            if (await HasOverlapAsync(roomId, checkIn, checkOut, excludedBookingId))
+            {
+                return (null, new BookingResult(null, BookingError.Conflict, "A szoba a megadott időszakban már foglalt."));
+            }
+
+            return (room, null);
+        }
+
+        private static BookingResult? ValidateDates(DateOnly? checkIn, DateOnly? checkOut)
         {
             if (checkIn == null || checkOut == null)
             {
@@ -127,7 +201,7 @@ namespace SzallasfoglalasAPI.Services
             return null;
         }
 
-        private static CreateBookingResult? ValidateRoom(Room room, int numberOfGuests)
+        private static BookingResult? ValidateRoom(Room room, int numberOfGuests)
         {
             if (!room.IsActive)
             {
