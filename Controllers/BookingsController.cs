@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using SzallasfoglalasAPI.DTOs.Bookings;
 using SzallasfoglalasAPI.Services;
 
@@ -13,6 +14,27 @@ namespace SzallasfoglalasAPI.Controllers
         public BookingsController(BookingService bookingService)
         {
             _bookingService = bookingService;
+        }
+
+        [HttpPost]
+        [ValidateBookingInput(Order = -3000)]
+        public async Task<ActionResult<BookingDto>> Create(CreateBookingDto dto)
+        {
+            var result = await _bookingService.CreateAsync(dto);
+
+            if (result.Booking is BookingDto booking)
+            {
+                return CreatedAtAction(nameof(GetById), new { id = booking.Id }, booking);
+            }
+
+            return result.Error switch
+            {
+                BookingError.InvalidInput => BadRequest(result.Message),
+                BookingError.NotFound => NotFound(result.Message),
+                BookingError.Conflict => Conflict(result.Message),
+                BookingError.DatabaseBusy => StatusCode(StatusCodes.Status503ServiceUnavailable, result.Message),
+                _ => throw new InvalidOperationException("Ismeretlen foglalási eredmény.")
+            };
         }
 
         [HttpGet]
@@ -34,6 +56,19 @@ namespace SzallasfoglalasAPI.Controllers
             }
 
             return Ok(booking);
+        }
+    }
+
+    // A DTO hibáira az ApiController automatikus 400-as válasza előtt magyarul válaszolunk.
+    internal sealed class ValidateBookingInputAttribute : ActionFilterAttribute
+    {
+        public override void OnActionExecuting(ActionExecutingContext context)
+        {
+            if (!context.ModelState.IsValid)
+            {
+                context.Result = new BadRequestObjectResult(
+                    "Adj meg pozitív vendégazonosítót, szobaazonosítót és vendégszámot, valamint érvényes érkezési és távozási dátumot (ÉÉÉÉ-HH-NN).");
+            }
         }
     }
 }
