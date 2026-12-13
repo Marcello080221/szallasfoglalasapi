@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using SzallasfoglalasAPI.Middleware;
+using Microsoft.EntityFrameworkCore;
 using SzallasfoglalasAPI.Data;
 using SzallasfoglalasAPI.Services;
 
@@ -15,6 +16,8 @@ builder.Services.AddScoped<BookingService>();
 builder.Services.AddScoped<ReviewService>();
 
 var app = builder.Build();
+
+app.UseMiddleware<ErrorHandlingMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -40,4 +43,5 @@ if (app.Environment.IsDevelopment())
 }
 
 app.Run();
+
 
