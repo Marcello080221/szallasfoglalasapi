@@ -94,7 +94,31 @@ namespace SzallasfoglalasAPI.Controllers
 
             return Ok(result);
         }
+
+        [HttpGet("top-guests")]
+        public async Task<IActionResult> GetTopGuests(int limit = 10)
+        {
+            if (limit < 1 || limit > 100)
+                return BadRequest("Hibas darabszam.");
+
+            var result = await _context.Bookings
+                .Where(b => b.Status != BookingStatus.Cancelled)
+                .GroupBy(b => new { b.GuestId, b.Guest.Name })
+                .Select(g => new GuestBookingDto
+                {
+                    GuestId = g.Key.GuestId,
+                    GuestName = g.Key.Name,
+                    BookingCount = g.Count()
+                })
+                .OrderByDescending(g => g.BookingCount)
+                .ThenBy(g => g.GuestId)
+                .Take(limit)
+                .ToListAsync();
+
+            return Ok(result);
+        }
     }
 }
+
 
 
