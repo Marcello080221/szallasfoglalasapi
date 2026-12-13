@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SzallasfoglalasAPI.Data;
 using SzallasfoglalasAPI.Services;
 
@@ -27,4 +27,17 @@ app.UseAuthorization();
 
 app.MapControllers();
 
+if (app.Environment.IsDevelopment())
+{
+    using var scope = app.Services.CreateScope();
+
+    var context = scope.ServiceProvider
+        .GetRequiredService<AppDbContext>();
+
+    await context.Database.MigrateAsync();
+    await HotelDataSeeder.SeedAsync(context);
+    await BookingDataSeeder.SeedAsync(context);
+}
+
 app.Run();
+
