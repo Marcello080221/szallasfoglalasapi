@@ -1,0 +1,56 @@
+﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SzallasfoglalasAPI.Data;
+using SzallasfoglalasAPI.Models;
+using SzallasfoglalasAPI.DTOs.Reports;
+
+namespace SzallasfoglalasAPI.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    public class ReportsController : ControllerBase
+    {
+        private readonly AppDbContext _context;
+
+        public ReportsController(AppDbContext context)
+        {
+            _context = context;
+        }
+
+        [HttpGet("occupancy")]
+        public async Task<IActionResult> GetOccupancy(DateOnly? date)
+        {
+            var day = date ?? DateOnly.FromDateTime(DateTime.Today);
+
+            var occupiedRooms = _context.Bookings
+                .Where(b => b.Status != BookingStatus.Cancelled
+                    && b.CheckIn <= day
+                    && b.CheckOut > day)
+                .Select(b => b.RoomId);
+
+            var result = await _context.RoomTypes
+                .Select(t => new OccupancyDto
+                {
+                    RoomTypeName = t.Name,
+
+                    TotalRooms = _context.Rooms.Count(r =>
+                        r.RoomTypeId == t.Id && r.IsActive),
+
+                    OccupiedRooms = _context.Rooms.Count(r =>
+                        r.RoomTypeId == t.Id && r.IsActive
+                        && occupiedRooms.Contains(r.Id))
+                })
+                .ToListAsync();
+
+            foreach (var item in result)
+            {
+                item.OccupancyPercent = item.TotalRooms == 0
+                    ? 0
+                    : Math.Round(
+                        item.OccupiedRooms * 100.0 / item.TotalRooms, 2);
+            }
+
+            return Ok(result);
+        }
+    }
+}
