@@ -52,5 +52,28 @@ namespace SzallasfoglalasAPI.Controllers
 
             return Ok(result);
         }
+
+        [HttpGet("revenue")]
+        public async Task<IActionResult> GetRevenue(DateOnly from, DateOnly to)
+        {
+            if (from >= to)
+                return BadRequest("Hibas idoszak.");
+
+            var query = _context.Bookings
+                .Where(b => b.Status == BookingStatus.CheckedOut
+                    && b.CheckOut >= from
+                    && b.CheckOut < to);
+
+            var result = new RevenueDto
+            {
+                From = from,
+                To = to,
+                BookingCount = await query.CountAsync(),
+                TotalRevenue = await query.SumAsync(b => b.TotalPrice)
+            };
+
+            return Ok(result);
+        }
     }
 }
+
