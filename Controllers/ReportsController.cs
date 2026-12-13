@@ -74,6 +74,27 @@ namespace SzallasfoglalasAPI.Controllers
 
             return Ok(result);
         }
+
+        [HttpGet("ratings")]
+        public async Task<IActionResult> GetRatings()
+        {
+            var result = await _context.Rooms
+                .OrderBy(r => r.Number)
+                .Select(r => new RoomRatingDto
+                {
+                    RoomId = r.Id,
+                    RoomNumber = r.Number,
+                    ReviewCount = _context.Reviews
+                        .Count(x => x.Booking.RoomId == r.Id),
+                    AverageRating = _context.Reviews
+                        .Where(x => x.Booking.RoomId == r.Id)
+                        .Average(x => (double?)x.Rating)
+                })
+                .ToListAsync();
+
+            return Ok(result);
+        }
     }
 }
+
 
