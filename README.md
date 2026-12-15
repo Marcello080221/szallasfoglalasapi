@@ -135,14 +135,3 @@ Az automatizált tesztek futtatása:
 
 ![Adatbázisdiagram](docs/Panzio_adatmodell.webp)
 
-## Adatbázisdiagram
-
-![Adatbázisdiagram](docs/Panzio_adatmodell.webp)
-
-## Adatbázisdiagram
-
-![Adatbázisdiagram](docs/Panzio_adatmodell.webp)
-
-## Adatbázisdiagram
-
-![Adatbázisdiagram](docs/Panzio_adatmodell.webp)
