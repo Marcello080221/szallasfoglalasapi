@@ -22,6 +22,10 @@ app.UseMiddleware<ErrorHandlingMiddleware>();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/openapi/v1.json", "Panzio API");
+    });
 }
 
 app.UseHttpsRedirection();
@@ -43,5 +47,6 @@ if (app.Environment.IsDevelopment())
 }
 
 app.Run();
+
 
 

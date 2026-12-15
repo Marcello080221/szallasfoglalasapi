@@ -1,0 +1,49 @@
+﻿@host = http://localhost:5178
+
+GET {{host}}/api/roomtypes
+
+###
+
+GET {{host}}/api/rooms
+
+###
+
+GET {{host}}/api/guests
+
+###
+
+GET {{host}}/api/rooms?page=1&pageSize=3
+
+###
+
+GET {{host}}/api/reports/occupancy
+
+###
+
+GET {{host}}/api/reports/revenue?from=2026-01-01&to=2027-01-01
+
+###
+
+GET {{host}}/api/reports/ratings
+
+###
+
+GET {{host}}/api/reports/top-guests?limit=3
+
+###
+
+GET {{host}}/api/rooms/99999
+
+###
+
+GET {{host}}/api/reports/top-guests?limit=0
+
+###
+
+POST {{host}}/api/guests
+Content-Type: application/json
+
+{
+    "name": "",
+    "email": "hibas"
+}
