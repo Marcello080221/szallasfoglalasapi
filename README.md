@@ -135,3 +135,17 @@ Az automatizált tesztek futtatása:
 
 ![Adatbázisdiagram](docs/Panzio_adatmodell.webp)
 
+
+## Egyéni önértékelés
+
+<details>
+<summary>Tóth Sándor Benedek – Önértékelés</summary>
+
+Elégedett vagyok az elkészült projekttel és a saját munkámmal is. A fejlesztés során az adatbázis felépítésével és az összetettebb lekérdezésekkel foglalkoztam a legtöbbet. A migrációknál és a GitHub használatánál adódtak nehézségek, de ezeket sikerült megoldani, és közben sokat tanultam.
+
+A közös munka jól működött, a feladatokat arányosan osztottuk el, és mindketten haladtunk a saját részünkkel. Szerintem sikerült egy átlátható, jól felépített rendszert létrehoznunk.
+
+Amin változtatnék, az elsősorban a fejlesztés ütemezése és a tesztelés. Ha már az elején pontosabban megterveztük volna a munkafolyamatot, hatékonyabban tudtunk volna haladni.
+
+</details>
+
